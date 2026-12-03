@@ -4,7 +4,14 @@ import * as naclUtil from 'tweetnacl-util'
 
 import stringify from 'json-stable-stringify'
 
-import { REXConfiguration } from '@bric/rex-core/common'
+import {
+  type REXPersistentEventMessage,
+  type REXPersistentEventMessageResponse,
+  type REXConfiguration, 
+  type REXMessage,
+  type REXMessageResponse,
+} from '@bric/rex-core/types'
+
 import { REXContentProcessorManager } from '@bric/rex-content-processing/library'
 import rexCorePlugin, { REXServiceWorkerModule, registerREXModule } from '@bric/rex-core/service-worker'
 
@@ -92,6 +99,16 @@ export class PassiveDataKitPointAnnotator {
   toString():string {
     return 'PassiveDataKitPointAnnotator'
   }
+}
+
+export interface REXTransmitSynchronousEventMessage extends REXMessage {
+  messageType: 'transmitSynchronousEvent',
+  event: any // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+export interface REXTransmitSynchronousEventMessageResponse extends REXMessageResponse {
+  messageType: 'transmitSynchronousEvent',
+  response: any // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 class PassiveDataKitModule extends REXServiceWorkerModule {
@@ -225,17 +242,6 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
           this.refreshConfiguration()
         }, 1000)
       })
-  }
-
-  logEvent(event: REXPDKEvent) {
-    if (event !== undefined) {
-      if (['', null, undefined].includes(event['name']) == false) {
-        REXContentProcessorManager.getInstance().processContent(event)
-          .then((processed) => {
-            this.enqueueDataPoint(event['name'], processed)
-          })
-      }
-    }
   }
 
   enqueueDataPoint(generatorId: string, dataPoint: REXPDKDataPoint) {
@@ -1033,20 +1039,57 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
     }
   }
 
-  handleMessage(message:any, sender:any, sendResponse:(response:any) => void):boolean  { // eslint-disable-line @typescript-eslint/no-explicit-any
+  handleMessage(message:REXMessage, sender:chrome.runtime.MessageSender|null, sendResponse:(response:REXMessageResponse) => void):boolean {
     if (message.messageType == 'transmitSynchronousEvent') {
-      REXContentProcessorManager.getInstance().processContent(message.event)
+      const transmitMessage = message as REXTransmitSynchronousEventMessage
+      
+      REXContentProcessorManager.getInstance().processContent(transmitMessage.event)
         .then((processed) => {
           // console.log(`[rex-passive-data-kit] transmitSynchronousEvent - processed content`)
           // console.log(processed)
 
           this.transmitDataPoint(processed).then((response) => {
-            sendResponse(response)
+            const replyResponse = { 
+              messageType: 'transmitSynchronousEvent',
+              handler: 'rex-passive-data-kit',
+              outcome: 'success',
+              response
+            } as REXTransmitSynchronousEventMessageResponse
+
+            sendResponse(replyResponse)
           })
         })
 
       return true
     }
+
+    if (message.messageType == 'persistEvent') {
+      const persistMessage = message as REXPersistentEventMessage
+
+      const event:REXPDKDataPoint = {
+        name: persistMessage.name,
+        date: persistMessage.when.timestamp(),
+        ...persistMessage.payload
+      }
+
+      if (['', null, undefined].includes(event.name) == false) {
+        REXContentProcessorManager.getInstance().processContent(event)
+          .then((processed) => {
+            this.enqueueDataPoint(event.name, processed)
+
+            const replyResponse = { 
+              messageType: 'persistEvent',
+              handler: 'rex-passive-data-kit',
+              outcome: 'success',
+            } as REXPersistentEventMessageResponse
+
+            sendResponse(replyResponse)
+          })
+      }
+
+      return true
+    }
+
 
     return false
   }
