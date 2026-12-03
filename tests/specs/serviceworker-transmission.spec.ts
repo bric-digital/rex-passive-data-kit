@@ -7,8 +7,9 @@ test('Service worker transmission tests', async ({serviceWorker}) => {
         return new Promise((testResolve) => {
           const doTest = () => {
             self.rexCorePlugin.handleMessage({
-              'messageType': 'logEvent',
-              'event': {
+              'messageType': 'persistEvent',
+              'name': 'rex-pdk-test',
+              'payload': {
                 'name': 'rex-pdk-test'
               }
             }, this, (loggedCount) => {
@@ -28,9 +29,7 @@ test('Service worker transmission tests', async ({serviceWorker}) => {
             try {
               self.rexCorePlugin.handleMessage({
                 'messageType': 'waitForConfiguration',
-                'event': {
-                  'timeout': 5000
-                },
+                'timeoutMs': 5000
               }, this, (configuration) => {
                 doTest()
               })

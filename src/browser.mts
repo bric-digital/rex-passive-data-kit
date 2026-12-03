@@ -1,4 +1,4 @@
-import { REXConfiguration } from '@bric/rex-core/common'
+import { REXConfiguration } from '@bric/rex-core/types'
 
 import { REXClientModule, registerREXModule } from '@bric/rex-core/browser'
 
