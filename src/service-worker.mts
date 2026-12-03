@@ -5,9 +5,10 @@ import * as naclUtil from 'tweetnacl-util'
 import stringify from 'json-stable-stringify'
 
 import {
+  DateString,
   type REXPersistentEventMessage,
   type REXPersistentEventMessageResponse,
-  type REXConfiguration, 
+  type REXConfiguration,
   type REXMessage,
   type REXMessageResponse,
 } from '@bric/rex-core/types'
@@ -1069,27 +1070,58 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
       let when = Date.now()
 
       if (persistMessage.when !== undefined) {
+        if ((persistMessage.when instanceof DateString) === false) {
+          persistMessage.when = new DateString(persistMessage.when)
+        }
+
         when = persistMessage.when.timestamp()
       }
 
-      const event:REXPDKDataPoint = {
-        name: persistMessage.name,
-        date: when,
-        ...persistMessage.payload
-      }
+      if ([undefined, null, ''].includes(persistMessage.name) || persistMessage.name.trim() === '') {
+          const replyResponse = {
+            messageType: 'persistEvent',
+            handler: 'rex-passive-data-kit',
+            outcome: 'error',
+            error: {
+               message: `Event is missing a valid "name" field.`,
+            }
+          } as REXPersistentEventMessageResponse
 
-      if (['', null, undefined].includes(event.name) == false) {
+          sendResponse(replyResponse)          
+      } else {
+        const event:REXPDKDataPoint = {
+          name: persistMessage.name.trim(),
+          date: when,
+          ...persistMessage.payload
+        }
+
         REXContentProcessorManager.getInstance().processContent(event)
           .then((processed) => {
             this.enqueueDataPoint(event.name, processed)
 
-            const replyResponse = { 
+            const replyResponse = {
               messageType: 'persistEvent',
               handler: 'rex-passive-data-kit',
               outcome: 'success',
             } as REXPersistentEventMessageResponse
 
-            sendResponse(replyResponse)
+            sendResponse(replyResponse)          
+          })
+          .catch((error: Error) => {
+            const replyResponse = {
+              messageType: 'persistEvent',
+              handler: 'rex-passive-data-kit',
+              outcome: 'error',
+            } as REXPersistentEventMessageResponse
+
+            if (error !== undefined) {
+              replyResponse.error = {
+                message: `Content processing failed: ${error}`,
+                error
+              }
+            }
+
+            sendResponse(replyResponse)          
           })
       }
 

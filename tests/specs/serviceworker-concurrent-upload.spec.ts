@@ -6,6 +6,9 @@ import { test, expect } from './fixtures';
 // upload path must be serialized: a point enqueued once reaches the server
 // exactly once no matter how many triggers fire.
 
+// The point's date is unique to this test, so the server can be asked how many copies of it arrived.
+const POINT_DATE_MS = 1777570300123
+
 function countPointsByGenerator(results, generatorId) {
   let count = 0
   for (const result of results) {
