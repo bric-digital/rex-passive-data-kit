@@ -10,6 +10,7 @@ import {
   type REXConfiguration, 
   type REXMessage,
   type REXMessageResponse,
+  DateString,
 } from '@bric/rex-core/types'
 
 import { REXContentProcessorManager } from '@bric/rex-content-processing/library'
@@ -109,6 +110,20 @@ export interface REXTransmitSynchronousEventMessage extends REXMessage {
 export interface REXTransmitSynchronousEventMessageResponse extends REXMessageResponse {
   messageType: 'transmitSynchronousEvent',
   response: any // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+// A persistEvent sent from a page arrives serialized, so `when` is the ISO string DateString.toJSON
+// produced. One sent within the service worker can still be a DateString.
+function eventTimestamp(when: DateString | string | number | undefined): number {
+  if (when === undefined) {
+    return Date.now()
+  }
+
+  if (when instanceof DateString) {
+    return when.timestamp()
+  }
+
+  return new DateString(when).timestamp()
 }
 
 class PassiveDataKitModule extends REXServiceWorkerModule {
@@ -1066,26 +1081,41 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
     if (message.messageType == 'persistEvent') {
       const persistMessage = message as REXPersistentEventMessage
 
+      const reply = (outcome: 'success'|'error', errorMessage?: string) => {
+        const replyResponse = {
+          messageType: 'persistEvent',
+          handler: 'rex-passive-data-kit',
+          outcome,
+        } as REXPersistentEventMessageResponse
+
+        if (errorMessage !== undefined) {
+          replyResponse.error = { message: errorMessage }
+        }
+
+        sendResponse(replyResponse)
+      }
+
+      if (['', null, undefined].includes(persistMessage.name)) {
+        reply('error', 'persistEvent needs a name.')
+
+        return true
+      }
+
       const event:REXPDKDataPoint = {
         name: persistMessage.name,
-        date: persistMessage.when.timestamp(),
+        date: eventTimestamp(persistMessage.when),
         ...persistMessage.payload
       }
 
-      if (['', null, undefined].includes(event.name) == false) {
-        REXContentProcessorManager.getInstance().processContent(event)
-          .then((processed) => {
-            this.enqueueDataPoint(event.name, processed)
+      REXContentProcessorManager.getInstance().processContent(event)
+        .then((processed) => {
+          this.enqueueDataPoint(event.name, processed)
 
-            const replyResponse = { 
-              messageType: 'persistEvent',
-              handler: 'rex-passive-data-kit',
-              outcome: 'success',
-            } as REXPersistentEventMessageResponse
-
-            sendResponse(replyResponse)
-          })
-      }
+          reply('success')
+        })
+        .catch((error: unknown) => {
+          reply('error', `Content processing failed: ${error}`)
+        })
 
       return true
     }

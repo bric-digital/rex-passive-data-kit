@@ -8,12 +8,6 @@ console.log(`Imported ${pdkPlugin} into service worker context...`)
 self['rexCorePlugin'] = corePlugin
 self['rexPDKPlugin'] = pdkPlugin
 
-// rex-core exports dispatchEvent at module scope rather than on the plugin, so
-// the harness has to put it on `self` for a spec to reach it. Assigning the
-// bare name shadows EventTarget's dispatchEvent, which the worker scope also
-// has and which nothing here uses.
-self['dispatchEvent'] = dispatchEvent
-
 // The real DateString, so the persistence tests exercise the actual type that
 // lost its value rather than a local imitation of it. A stand-in can only
 // encode what we already believe about DateString; if the type changes, the

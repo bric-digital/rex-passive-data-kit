@@ -21,9 +21,7 @@ test('Service worker single point transmission test', async ({serviceWorker}) =>
             try {
               self.rexCorePlugin.handleMessage({
                 'messageType': 'waitForConfiguration',
-                'event': {
-                  'timeout': 5000
-                },
+                'timeoutMs': 5000,
               }, this, (configuration) => {
                 doTest()
               })
@@ -34,10 +32,11 @@ test('Service worker single point transmission test', async ({serviceWorker}) =>
         })
       })
       .then((workerResponse) => {
-        expect(typeof workerResponse).toEqual('object')
-        expect(workerResponse['logged']).toEqual(true)
-        expect(workerResponse['message']).toEqual('Data point added successfully.')
-        expect(workerResponse['url']).toEqual('http://localhost:9090/data/add-point.json')
+        expect(workerResponse).toHaveLength(1)
+        expect(workerResponse[0]).toMatchObject({ messageType: 'transmitSynchronousEvent', handler: 'rex-passive-data-kit', outcome: 'success' })
+        expect(workerResponse[0].response['logged']).toEqual(true)
+        expect(workerResponse[0].response['message']).toEqual('Data point added successfully.')
+        expect(workerResponse[0].response['url']).toEqual('http://localhost:9090/data/add-point.json')
 
         resolve()
       })

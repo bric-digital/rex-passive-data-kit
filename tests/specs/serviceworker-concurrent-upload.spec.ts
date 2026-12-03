@@ -6,51 +6,46 @@ import { test, expect } from './fixtures';
 // upload path must be serialized: a point enqueued once reaches the server
 // exactly once no matter how many triggers fire.
 
-function countPointsByGenerator(results, generatorId) {
-  let count = 0
-  for (const result of results) {
-    if (!Array.isArray(result)) continue
-    for (const response of result) {
-      if (response === null || typeof response !== 'object' || !Array.isArray(response.payload)) continue
-      for (const dataPoint of response.payload) {
-        if (dataPoint.generatorId === generatorId) count++
-      }
-    }
-  }
-  return count
+// The point's date is unique to this test, so the server can be asked how many copies of it arrived.
+const POINT_DATE_MS = 1777570300123
+const POINT_TIMESTAMP = POINT_DATE_MS / 1000
+
+const uploadTwiceAtOnce = (serviceWorker) => {
+  return serviceWorker.evaluate(() => {
+    return Promise.allSettled([
+      self.rexPDKPlugin.uploadQueuedDataPoints(() => {}, [], 1000),
+      self.rexPDKPlugin.uploadQueuedDataPoints(() => {}),
+    ]).then(() => undefined)
+  })
 }
 
-test('concurrent upload calls transmit each point exactly once', async ({serviceWorker}) => {
-  serviceWorker.evaluate((resolve) => {
-    self.rexCorePlugin.handleMessage({
-        'messageType': 'waitForConfiguration',
-        'event': {
-          'timeout': 10000
-        }
-    }).then((responses) => {
-      console.log(`[concurrent] configuration: ${responses}`)
+const countOnServer = async (request) => {
+  const response = await request.get(`/data/points.json?timestamp=${POINT_TIMESTAMP}`)
 
-      self.rexCorePlugin.handleMessage({
-        'messageType': 'persistEvent',
-        'name': 'rex-pdk-concurrent-test'
-      }, self, () => {
-        self.setTimeout(() => {
-          Promise.allSettled([
-            self.rexPDKPlugin.uploadQueuedDataPoints(() => {}, [], 1000),
-            self.rexPDKPlugin.uploadQueuedDataPoints(() => {}),
-          ]).catch((results) => {
-            resolve(results)
-          })
-        }, 1500)
-      })
-    }).catch((err) => {
-      resolve(`[concurrent] Error waiting for configuration: ${err}`)
+  expect(response.ok()).toBeTruthy()
+
+  return (await response.json()).count
+}
+
+test('concurrent upload calls transmit each point exactly once', async ({serviceWorker, request}) => {
+  await serviceWorker.evaluate(async (dateMs) => {
+    const send = (message) => new Promise((answered) => {
+      self.rexCorePlugin.handleMessage(message, null, answered)
     })
-  }).then((results) => {
-    console.log(`[concurrent] results: ${results}`)
 
-    const settled = results.map((result) => (result.status === 'fulfilled' ? result.value : `rejected: ${result.reason}`))
+    await send({ messageType: 'waitForConfiguration', timeoutMs: 10000 })
+    await send({ messageType: 'persistEvent', name: 'rex-pdk-concurrent-test', source: 'rex-test-script', payload: { date: dateMs } })
+  }, POINT_DATE_MS)
 
-    expect(countPointsByGenerator(settled, 'rex-pdk-concurrent-test')).toEqual(1)
-  })
+  const deadline = Date.now() + 20000
+
+  while (await countOnServer(request) === 0 && Date.now() < deadline) {
+    await uploadTwiceAtOnce(serviceWorker)
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+
+  await uploadTwiceAtOnce(serviceWorker)
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+
+  expect(await countOnServer(request)).toEqual(1)
 })
