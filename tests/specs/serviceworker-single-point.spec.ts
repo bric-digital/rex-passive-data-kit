@@ -13,17 +13,15 @@ test('Service worker single point transmission test', async ({serviceWorker}) =>
                 'source': 'rex-test-script'
               }
             }, this, (uploadResponse) => {
-              testResolve(uploadResponse)
+              testResolve(uploadResponse[0])
             })
           }
 
           self.setTimeout(() => {
             try {
               self.rexCorePlugin.handleMessage({
-                'messageType': 'waitForConfiguration',
-                'event': {
-                  'timeout': 5000
-                },
+                messageType: 'waitForConfiguration',
+                timeoutMs: 5000
               }, this, (configuration) => {
                 doTest()
               })
@@ -35,12 +33,12 @@ test('Service worker single point transmission test', async ({serviceWorker}) =>
       })
       .then((workerResponse) => {
         expect(typeof workerResponse).toEqual('object')
-        expect(workerResponse['logged']).toEqual(true)
-        expect(workerResponse['message']).toEqual('Data point added successfully.')
-        expect(workerResponse['url']).toEqual('http://localhost:9090/data/add-point.json')
+        expect(workerResponse['response']['logged']).toEqual(true)
+        expect(workerResponse['response']['message']).toEqual('Data point added successfully.')
+        expect(workerResponse['response']['url']).toEqual('http://localhost:9090/data/add-point.json')
 
         resolve()
       })
-    }, 1000)
+    }, 4000)
   })
 })

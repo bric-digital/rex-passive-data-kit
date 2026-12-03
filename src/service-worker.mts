@@ -1066,9 +1066,15 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
     if (message.messageType == 'persistEvent') {
       const persistMessage = message as REXPersistentEventMessage
 
+      let when = Date.now()
+
+      if (persistMessage.when !== undefined) {
+        when = persistMessage.when.timestamp()
+      }
+
       const event:REXPDKDataPoint = {
         name: persistMessage.name,
-        date: persistMessage.when.timestamp(),
+        date: when,
         ...persistMessage.payload
       }
 
@@ -1089,7 +1095,6 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
 
       return true
     }
-
 
     return false
   }
