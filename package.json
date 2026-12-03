@@ -1,6 +1,6 @@
 {
     "name": "@bric/rex-passive-data-kit",
-    "version": "0.0.1",
+    "version": "0.1.0",
     "description": "REX module for transmitting data to a Passive Data Kit server.",
     "keywords": [
         "extension",
@@ -32,7 +32,8 @@
         "test:headed": "playwright test --headed",
         "test:ui": "playwright test --ui",
         "test:unit": "playwright test specs/",
-        "server": "node tests/scripts/run-server.js"
+        "server": "node tests/scripts/run-server.js",
+        "release:tag": "node scripts/tag-release.mjs"
     },
     "dependencies": {
         "@bric/rex-content-processing": "github:bric-digital/rex-content-processing",
