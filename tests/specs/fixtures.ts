@@ -24,12 +24,14 @@ export const test = base.extend<{
       ],
     });
 
+    context.on('console', msg => {
+      console.log(msg);
+    })
+
     use(context)
       .then(() => {
-        setTimeout(() => {
-          context.close();
-        }, 10000)
-    })
+        context.close()
+      })
   },
   extensionId: async ({ context }, use) => {
     // for manifest v3:
@@ -41,19 +43,16 @@ export const test = base.extend<{
     await use(extensionId);
   },
   serviceWorker: async ({ context }, use) => {
-    context.on('console', msg => {
-      console.log(msg);
-    })
-
     let [serviceWorker] = context.serviceWorkers();
+
     if (!serviceWorker) {
       serviceWorker = await context.waitForEvent('serviceworker');
     }
 
     use(serviceWorker)
       .then(() => {
-        context.close();
-    })
+        console.log('service worker context close')
+      })
   },
 });
 

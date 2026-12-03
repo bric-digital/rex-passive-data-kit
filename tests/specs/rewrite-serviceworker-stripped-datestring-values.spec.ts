@@ -85,15 +85,20 @@ const waitForConfiguration = (serviceWorker) => {
   })
 }
 
-test('a dispatched DateString reaches the server as the instant, not an empty object', async ({serviceWorker, request}) => {
+test('a persisted DateString reaches the server as the instant, not an empty object', async ({serviceWorker, request}) => {
   await waitForConfiguration(serviceWorker)
 
   await serviceWorker.evaluate(({ generatorId, epochSeconds, dateMs }) => {
-    self.dispatchEvent({
+    self.rexCorePlugin.handleMessage({
+      messageType: 'persistEvent',
       name: generatorId,
-      date: dateMs,
-      started: new self.DateString(epochSeconds),
-      ended: new self.DateString(epochSeconds)
+      payload: {
+        date: dateMs,
+        started: new self.DateString(epochSeconds),
+        ended: new self.DateString(epochSeconds)
+      }
+    }, null, (response) => {
+
     })
   }, { generatorId: GENERATOR_ID, epochSeconds: CONVERSATION_EPOCH_SECONDS, dateMs: POINT_DATE_MS })
 

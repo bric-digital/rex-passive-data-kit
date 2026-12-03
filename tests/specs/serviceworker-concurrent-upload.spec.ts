@@ -6,6 +6,9 @@ import { test, expect } from './fixtures';
 // upload path must be serialized: a point enqueued once reaches the server
 // exactly once no matter how many triggers fire.
 
+// The point's date is unique to this test, so the server can be asked how many copies of it arrived.
+const POINT_DATE_MS = 1777570300123
+
 function countPointsByGenerator(results, generatorId) {
   let count = 0
   for (const result of results) {
@@ -21,38 +24,41 @@ function countPointsByGenerator(results, generatorId) {
 }
 
 test('concurrent upload calls transmit each point exactly once', async ({serviceWorker}) => {
-  serviceWorker.evaluate((resolve) => {
-    self.rexCorePlugin.handleMessage({
-        'messageType': 'waitForConfiguration',
-        'event': {
-          'timeout': 10000
-        }
-    }).then((configuration) => {
-      console.log(`[concurrent] configuration: ${configuration}`)
-
-      self.rexCorePlugin.handleMessage({
-        'messageType': 'logEvent',
-        'event': {
-          'name': 'rex-pdk-concurrent-test'
-        }
-      }, self, () => {
-        self.setTimeout(() => {
-          Promise.allSettled([
-            self.rexPDKPlugin.uploadQueuedDataPoints(() => {}, [], 1000),
-            self.rexPDKPlugin.uploadQueuedDataPoints(() => {}),
-          ]).catch((results) => {
-            resolve(results)
+  return new Promise<void>((resolve) => {
+    setTimeout(() => {
+      serviceWorker.evaluate(async () => {
+        return new Promise((testResolve) => { 
+          self.rexCorePlugin.handleMessage({
+            messageType: 'waitForConfiguration',
+            timeoutMs: 10000
+          }, null, (responses) => {
+            self.rexCorePlugin.handleMessage({
+              messageType: 'persistEvent',
+              name: 'rex-pdk-concurrent-test',
+              payload: {
+                foo: 'bar'
+              }
+            }, self, (persistResponse) => {
+              self.setTimeout(() => {
+                Promise.allSettled([
+                  self.rexPDKPlugin.uploadQueuedDataPoints(() => {}, [], 1000),
+                  self.rexPDKPlugin.uploadQueuedDataPoints(() => {}),
+                ]).then((results) => {
+                  self.setTimeout(() => { // Not a fan of this, but this seems to be affecting other tests.
+                    testResolve(results)
+                  }, 2500)
+                })
+              }, 1500)
+            })
           })
-        }, 1500)
+        })
+      }).then((results) => {
+        const settled = results.map((result) => (result.status === 'fulfilled' ? result.value : `rejected: ${result.reason}`))
+
+        expect(countPointsByGenerator(settled, 'rex-pdk-concurrent-test')).toEqual(1)
+
+        resolve()
       })
-    }).catch((err) => {
-      resolve(`[concurrent] Error waiting for configuration: ${err}`)
-    })
-  }).then((results) => {
-    console.log(`[concurrent] results: ${results}`)
-
-    const settled = results.map((result) => (result.status === 'fulfilled' ? result.value : `rejected: ${result.reason}`))
-
-    expect(countPointsByGenerator(settled, 'rex-pdk-concurrent-test')).toEqual(1)
+    }, 2000)
   })
 })

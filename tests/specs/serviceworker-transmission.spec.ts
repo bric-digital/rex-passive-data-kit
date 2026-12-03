@@ -7,13 +7,16 @@ test('Service worker transmission tests', async ({serviceWorker}) => {
         return new Promise((testResolve) => {
           const doTest = () => {
             self.rexCorePlugin.handleMessage({
-              'messageType': 'logEvent',
-              'event': {
-                'name': 'rex-pdk-test'
+              messageType: 'persistEvent',
+              name: 'rex-pdk-test',
+              payload: {
+                name: 'rex-pdk-test'
               }
-            }, this, (loggedCount) => {
+            }, null, (persistResponse) => {
               self.setTimeout(() => {
-                self.rexPDKPlugin.uploadQueuedDataPoints((remaining: number) => {},).then((uploadResponse) => {
+                self.rexPDKPlugin.uploadQueuedDataPoints((remaining: number) => {
+
+                }).then((uploadResponse) => {
                   testResolve(uploadResponse)
                 }, (error) => {
                   testResolve(`uploadQueuedDataPoints error: ${error}`)
@@ -28,9 +31,7 @@ test('Service worker transmission tests', async ({serviceWorker}) => {
             try {
               self.rexCorePlugin.handleMessage({
                 'messageType': 'waitForConfiguration',
-                'event': {
-                  'timeout': 5000
-                },
+                'timeoutMs': 5000
               }, this, (configuration) => {
                 doTest()
               })
