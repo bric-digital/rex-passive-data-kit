@@ -25,9 +25,8 @@ const uploadWithConfiguration = (serviceWorker, configuration) => {
           self.rexPDKPlugin.updateConfiguration(pdkConfiguration)
 
           self.rexCorePlugin.handleMessage({
-            'messageType': 'persistEvent',
-            'name': 'rex-pdk-v3-test',
-            'payload': {
+            'messageType': 'logEvent',
+            'event': {
               'name': 'rex-pdk-v3-test'
             }
           }, this, (response) => {

@@ -27,12 +27,14 @@ test('concurrent upload calls transmit each point exactly once', async ({service
         'event': {
           'timeout': 10000
         }
-    }).then((responses) => {
-      console.log(`[concurrent] configuration: ${responses}`)
+    }).then((configuration) => {
+      console.log(`[concurrent] configuration: ${configuration}`)
 
       self.rexCorePlugin.handleMessage({
-        'messageType': 'persistEvent',
-        'name': 'rex-pdk-concurrent-test'
+        'messageType': 'logEvent',
+        'event': {
+          'name': 'rex-pdk-concurrent-test'
+        }
       }, self, () => {
         self.setTimeout(() => {
           Promise.allSettled([

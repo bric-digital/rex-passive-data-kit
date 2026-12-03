@@ -1,5 +1,6 @@
-import { REXConfiguration, DateString } from '@bric/rex-core/types'
-import corePlugin from '@bric/rex-core/service-worker'
+import { REXConfiguration } from '@bric/rex-core/common'
+import corePlugin, { dispatchEvent } from '@bric/rex-core/service-worker'
+import { DateString } from '@bric/rex-types/types'
 import pdkPlugin, { PassiveDataKitPointAnnotator, REXPDKDataPoint } from '@bric/rex-passive-data-kit/service-worker'
 
 console.log(`Imported ${corePlugin} into service worker context...`)
