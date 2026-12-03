@@ -1,6 +1,6 @@
 {
     "name": "@bric/rex-passive-data-kit",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "description": "REX module for transmitting data to a Passive Data Kit server.",
     "keywords": [
         "extension",
