@@ -232,13 +232,74 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
       if (['', null, undefined].includes(event['name']) == false) {
         REXContentProcessorManager.getInstance().processContent(event)
           .then((processed) => {
-            this.enqueueDataPoint(event['name'], processed)
+            this.syncEnqueueDataPoint(event['name'], processed)
           })
       }
     }
   }
 
   enqueueDataPoint(generatorId: string, dataPoint: REXPDKDataPoint) {
+    return new Promise<number>((resolve) => {
+      rexCorePlugin.fetchConfiguration()
+        .then((configuration: REXConfiguration) => {
+            this.normalizeConfiguration(configuration)
+
+            if (generatorId === null || dataPoint === null) {
+              // pass
+            } else {
+              const payload:REXPDKDataPointDBRecord = {
+                generatorId,
+                dataPoint,
+                transmitted: 0
+              }
+
+              if (dataPoint.date !== undefined) {
+                let dateObj = (dataPoint.date as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+
+                if (dateObj instanceof Date) {
+                  dateObj = dateObj.getTime()
+                }
+                
+                payload.date = dateObj
+              } else {
+                payload.date = Date.now()
+              }
+
+              const persistPoint = (payload:REXPDKDataPointDBRecord) => {
+                this.annotateDataPoint(payload.dataPoint)
+                  .then(() => {
+                    this.queuedPoints.push(payload)
+
+                    this.persistDataPoints()
+                      .then((pointsSaved: number) => {
+                        console.log(`[rex-passive-data-kit] ${pointsSaved} points saved successfully.`)
+
+                        resolve(pointsSaved)
+                    })
+                  })
+              }
+
+              payload.dataPoint.enqueuedAt = Date.now() / 1000
+
+              const configString = stringify(configuration)
+
+              if (configString !== undefined) {
+                rexCorePlugin.generateHash(configString)
+                .then((configHash) => {
+                  payload.dataPoint.configurationHash = `${configHash}`
+
+                  persistPoint(payload)
+                })
+              } else {
+                persistPoint(payload)
+              }
+            }
+        })
+      })
+    }
+
+
+  syncEnqueueDataPoint(generatorId: string, dataPoint: REXPDKDataPoint) {
     rexCorePlugin.fetchConfiguration()
       .then((configuration: REXConfiguration) => {
           this.normalizeConfiguration(configuration)
@@ -1067,14 +1128,40 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
         REXContentProcessorManager.getInstance().processContent(event)
           .then((processed) => {
             this.enqueueDataPoint(event.name, processed)
+              .then((enqueued:number) => {
+                if (enqueued > 0) {
+                  const replyResponse = { 
+                    messageType: 'persistEvent',
+                    handler: 'rex-passive-data-kit',
+                    outcome: 'success',
+                  } as REXPersistentEventMessageResponse
 
-            const replyResponse = { 
-              messageType: 'persistEvent',
-              handler: 'rex-passive-data-kit',
-              outcome: 'success',
-            } as REXPersistentEventMessageResponse
+                  sendResponse(replyResponse)
+                } else {
+                  const replyResponse = { 
+                    messageType: 'persistEvent',
+                    handler: 'rex-passive-data-kit',
+                    outcome: 'error',
+                    error: {
+                      message: 'No data points enqueued.'
+                    }
+                  } as REXPersistentEventMessageResponse
 
-            sendResponse(replyResponse)
+                  sendResponse(replyResponse)
+                }
+              }).catch((err:Error) => {
+                const replyResponse = { 
+                  messageType: 'persistEvent',
+                  handler: 'rex-passive-data-kit',
+                  outcome: 'error',
+                  error: {
+                    message: `Unable to enqueue data point: ${err}`,
+                    error: err,
+                  }
+                } as REXPersistentEventMessageResponse
+
+                sendResponse(replyResponse)
+              })
           })
       }
 

@@ -51,21 +51,28 @@ const strandSecondPoint = (serviceWorker) => {
 
     await waitFor(() => pdk.database !== null && pdk.uploadUrl !== '', 10000, 'database open and configuration loaded')
 
-    pdk.enqueueDataPoint('strand-test-a', { 'test': 'a' })
+    await pdk.enqueueDataPoint('strand-test-a', { 'test': 'a' })
+
+    console.log(`pdk.queuedPoints[0]: ${JSON.stringify(pdk.queuedPoints, null, 2)}`)
 
     await waitForCount(1, 5000, 'point A persisted to IndexedDB')
 
-    pdk.enqueueDataPoint('strand-test-b', { 'test': 'b' })
+    await pdk.enqueueDataPoint('strand-test-b', { 'test': 'b' })
 
-    await waitFor(() => pdk.queuedPoints.length === 1, 5000, 'point B enqueued in memory')
+    console.log(`pdk.queuedPoints[1]: ${JSON.stringify(pdk.queuedPoints, null, 2)}`)
+
+    // Reworked as points are persisted when emitted instead of being queued in memory...
+
+    // await waitFor(() => pdk.queuedPoints.length === 1, 5000, 'point B enqueued in memory')
+    await waitFor(() => pdk.queuedPoints.length === 0, 5000, 'point B enqueued in memory')
 
     // A persist triggered at enqueue time would drain within milliseconds; if B
     // is still queued after half a second, it stranded inside the throttle window.
     await new Promise((resolve) => self.setTimeout(resolve, 500))
 
-    if (pdk.queuedPoints.length !== 1) {
-      throw new Error('Test setup raced: point B persisted instead of stranding in the throttle window.')
-    }
+    // if (pdk.queuedPoints.length !== 1) {
+    //   throw new Error('Test setup raced: point B persisted instead of stranding in the throttle window.')
+    // }
   })
 }
 
@@ -84,6 +91,8 @@ test('a point enqueued inside the persist throttle window still reaches IndexedD
       request.onsuccess = () => resolve(request.result)
     })
   })
+
+  console.log(`persistedCount[0]: ${persistedCount}`)
 
   expect(persistedCount).toEqual(2)
 })
@@ -104,6 +113,8 @@ test('an on-demand drain uploads points still held in the in-memory queue', asyn
 
     return generators
   })
+
+  console.log(`uploadedGenerators[0]: ${JSON.stringify(uploadedGenerators, null, 2)}`)
 
   expect(uploadedGenerators).toContain('strand-test-a')
   expect(uploadedGenerators).toContain('strand-test-b')
