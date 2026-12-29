@@ -274,7 +274,9 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
                         console.log(`[rex-passive-data-kit] ${pointsSaved} points saved successfully.`)
 
                         resolve(pointsSaved)
-                    })
+                      }).catch((err) => {
+                        reject(err)
+                      })
                   }).catch((err) => {
                     reject(err)
                   })
