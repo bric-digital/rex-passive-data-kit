@@ -85,7 +85,7 @@ const waitForConfiguration = (serviceWorker) => {
   })
 }
 
-test('a dispatched DateString reaches the server as the instant, not an empty object', async ({serviceWorker, request}) => {
+test('a persisted DateString reaches the server as the instant, not an empty object', async ({serviceWorker, request}) => {
   await waitForConfiguration(serviceWorker)
 
   await serviceWorker.evaluate(({ generatorId, epochSeconds, dateMs }) => {

@@ -6,7 +6,7 @@ import stringify from 'json-stable-stringify'
 
 import { REXContentProcessorManager } from '@bric/rex-content-processing/library'
 import rexCorePlugin, { REXServiceWorkerModule, registerREXModule } from '@bric/rex-core/service-worker'
-import { REXConfiguration, REXPersistentEventMessage, REXPersistentEventMessageResponse } from '@bric/rex-core/types'
+import { REXConfiguration, REXPersistentEventMessage, REXPersistentEventMessageResponse, DateString, REXMessage, REXMessageResponse } from '@bric/rex-core/types'
 
 const PDK_DATABASE_VERSION = 1
 
@@ -92,6 +92,16 @@ export class PassiveDataKitPointAnnotator {
   toString():string {
     return 'PassiveDataKitPointAnnotator'
   }
+}
+
+export interface REXTransmitSynchronousEventMessage extends REXMessage {
+  messageType: 'transmitSynchronousEvent',
+  event: any // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+export interface REXTransmitSynchronousEventMessageResponse extends REXMessageResponse {
+  messageType: 'transmitSynchronousEvent',
+  response: any // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 class PassiveDataKitModule extends REXServiceWorkerModule {
@@ -227,17 +237,6 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
       })
   }
 
-  logEvent(event: REXPDKEvent) {
-    if (event !== undefined) {
-      if (['', null, undefined].includes(event['name']) == false) {
-        REXContentProcessorManager.getInstance().processContent(event)
-          .then((processed) => {
-            this.syncEnqueueDataPoint(event['name'], processed)
-          })
-      }
-    }
-  }
-
   enqueueDataPoint(generatorId: string, dataPoint: REXPDKDataPoint) {
     return new Promise<number>((resolve) => {
       rexCorePlugin.fetchConfiguration()
@@ -295,9 +294,8 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
               }
             }
         })
-      })
-    }
-
+    })
+  }
 
   syncEnqueueDataPoint(generatorId: string, dataPoint: REXPDKDataPoint) {
     rexCorePlugin.fetchConfiguration()
@@ -1094,15 +1092,24 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
     }
   }
 
-  handleMessage(message:any, sender:any, sendResponse:(response:any) => void):boolean  { // eslint-disable-line @typescript-eslint/no-explicit-any
+  handleMessage(message:REXMessage, sender:chrome.runtime.MessageSender|null, sendResponse:(response:REXMessageResponse) => void):boolean {
     if (message.messageType == 'transmitSynchronousEvent') {
-      REXContentProcessorManager.getInstance().processContent(message.event)
+      const transmitMessage = message as REXTransmitSynchronousEventMessage
+      
+      REXContentProcessorManager.getInstance().processContent(transmitMessage.event)
         .then((processed) => {
           // console.log(`[rex-passive-data-kit] transmitSynchronousEvent - processed content`)
           // console.log(processed)
 
           this.transmitDataPoint(processed).then((response) => {
-            sendResponse(response)
+            const replyResponse = { 
+              messageType: 'transmitSynchronousEvent',
+              handler: 'rex-passive-data-kit',
+              outcome: 'success',
+              response
+            } as REXTransmitSynchronousEventMessageResponse
+
+            sendResponse(replyResponse)
           })
         })
 
@@ -1115,16 +1122,31 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
       let when = Date.now()
 
       if (persistMessage.when !== undefined) {
+        if ((persistMessage.when instanceof DateString) === false) {
+          persistMessage.when = new DateString(persistMessage.when)
+        }
+
         when = persistMessage.when.timestamp()
       }
 
-      const event:REXPDKDataPoint = {
-        name: persistMessage.name,
-        date: when,
-        ...persistMessage.payload
-      }
+      if ([undefined, null, ''].includes(persistMessage.name) || persistMessage.name.trim() === '') {
+          const replyResponse = {
+            messageType: 'persistEvent',
+            handler: 'rex-passive-data-kit',
+            outcome: 'error',
+            error: {
+               message: `Event is missing a valid "name" field.`,
+            }
+          } as REXPersistentEventMessageResponse
 
-      if (['', null, undefined].includes(event.name) == false) {
+          sendResponse(replyResponse)          
+      } else {
+        const event:REXPDKDataPoint = {
+          name: persistMessage.name.trim(),
+          date: when,
+          ...persistMessage.payload
+        }
+
         REXContentProcessorManager.getInstance().processContent(event)
           .then((processed) => {
             this.enqueueDataPoint(event.name, processed)
@@ -1163,9 +1185,25 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
                 sendResponse(replyResponse)
               })
           })
-      }
+          .catch((error: Error) => {
+            const replyResponse = {
+              messageType: 'persistEvent',
+              handler: 'rex-passive-data-kit',
+              outcome: 'error',
+            } as REXPersistentEventMessageResponse
 
-      return true
+            if (error !== undefined) {
+              replyResponse.error = {
+                message: `Content processing failed: ${error}`,
+                error
+              }
+            }
+
+            sendResponse(replyResponse)          
+          })
+
+        return true
+      }
     }
 
     return false
