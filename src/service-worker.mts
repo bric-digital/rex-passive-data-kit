@@ -238,13 +238,13 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
   }
 
   enqueueDataPoint(generatorId: string, dataPoint: REXPDKDataPoint) {
-    return new Promise<number>((resolve) => {
+    return new Promise<number>((resolve, reject) => {
       rexCorePlugin.fetchConfiguration()
         .then((configuration: REXConfiguration) => {
             this.normalizeConfiguration(configuration)
 
             if (generatorId === null || dataPoint === null) {
-              // pass
+              reject(new Error('Generator ID or data point were null.'))
             } else {
               const payload:REXPDKDataPointDBRecord = {
                 generatorId,
@@ -275,6 +275,8 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
 
                         resolve(pointsSaved)
                     })
+                  }).catch((err) => {
+                    reject(err)
                   })
               }
 
@@ -289,10 +291,17 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
 
                   persistPoint(payload)
                 })
+                .catch((err) => {
+                  payload.dataPoint.configurationHash = `Error hashing: ${err}. Saving point regardless.`
+
+                  persistPoint(payload)
+                })
               } else {
                 persistPoint(payload)
               }
             }
+        }).catch((err) => {
+          reject(err)
         })
     })
   }
@@ -1139,7 +1148,9 @@ class PassiveDataKitModule extends REXServiceWorkerModule {
             }
           } as REXPersistentEventMessageResponse
 
-          sendResponse(replyResponse)          
+          sendResponse(replyResponse)       
+          
+          return true
       } else {
         const event:REXPDKDataPoint = {
           name: persistMessage.name.trim(),
