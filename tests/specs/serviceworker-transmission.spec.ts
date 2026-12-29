@@ -31,7 +31,9 @@ test('Service worker transmission tests', async ({serviceWorker}) => {
             try {
               self.rexCorePlugin.handleMessage({
                 'messageType': 'waitForConfiguration',
-                'timeoutMs': 5000
+                'event': {
+                  'timeout': 5000
+                },
               }, this, (configuration) => {
                 doTest()
               })
